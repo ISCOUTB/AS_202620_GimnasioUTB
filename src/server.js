@@ -2,6 +2,7 @@ const express = require('express');
 const { crearAforoRouter } = require('./modules/aforo/infrastructure/http/aforo.router');
 const { AforoMemoriaAdapter } = require('./modules/aforo/infrastructure/persistence/aforo-memoria.adapter');
 const { AforoPostgresAdapter } = require('./modules/aforo/infrastructure/persistence/aforo-postgres.adapter');
+const { AforoCacheAdapter } = require('./modules/aforo/infrastructure/persistence/aforo-cache.adapter');
 const { crearRegistrarAccesoUseCase } = require('./modules/aforo/application/registrar-acceso.usecase');
 const { crearRegistrarAccesoQrUseCase } = require('./modules/aforo/application/registrar-acceso-qr.usecase');
 const { crearRegistrarAccesoEstudianteUseCase } = require('./modules/aforo/application/registrar-acceso-estudiante.usecase');
@@ -48,6 +49,7 @@ const NOMBRE_SERVICIO = 'gimnasio-utb-backend';
  * @param {string[]} [opciones.origenesCors] orígenes web permitidos (ADR-0007)
  * @param {object} [opciones.notificacionesRepository] almacenamiento de preferencias y bandeja
  * @param {object} [opciones.evaluadorAlertas] evaluación transaccional y periódica de alertas
+ * @param {number} [opciones.aforoCacheTtlMs] TTL de lectura pública, 0 deshabilita; máximo 2000 ms
  */
 function createApp({
   aforoRepository,
@@ -57,6 +59,7 @@ function createApp({
   origenesCors = [],
   notificacionesRepository,
   evaluadorAlertas,
+  aforoCacheTtlMs = 2000,
 } = {}) {
   const app = express();
   app.disable('x-powered-by');
@@ -89,7 +92,8 @@ function createApp({
     }
     return next(error);
   });
-  const repository = aforoRepository || new AforoMemoriaAdapter();
+  const repositoryReal = aforoRepository || new AforoMemoriaAdapter();
+  const repository = new AforoCacheAdapter(repositoryReal, { ttlMs: aforoCacheTtlMs });
   const identityRepository = identidadRepository || null;
   const accessMetrics = { entrada: 0, salida: 0 };
 
@@ -110,7 +114,7 @@ function createApp({
 
   app.get('/ready', async (req, res) => {
     try {
-      await repository.obtenerAforoActual();
+      await repositoryReal.obtenerAforoActual();
       res.status(200).json({ status: 'ok', service: NOMBRE_SERVICIO });
     } catch {
       res.status(503).json({ status: 'error', service: NOMBRE_SERVICIO });
@@ -219,6 +223,7 @@ if (require.main === module) {
     origenesCors: parsearOrigenes(process.env.CORS_ORIGINS),
     notificacionesRepository,
     evaluadorAlertas,
+    aforoCacheTtlMs: Number(process.env.AFORO_CACHE_TTL_MS ?? 2000),
   });
   const intervalMs = Number.parseInt(process.env.ALERTAS_AFORO_INTERVAL_MS || '30000', 10);
   if (!Number.isInteger(intervalMs) || intervalMs < 1000) {

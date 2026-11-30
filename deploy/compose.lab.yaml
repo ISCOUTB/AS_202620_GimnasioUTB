@@ -85,6 +85,11 @@ services:
       # Sin OPERADOR_TOKEN la API arranca, pero los registros de acceso responden 503 (ADR-0007).
       OPERADOR_TOKEN: ${OPERADOR_TOKEN:-}
       CORS_ORIGINS: ${CORS_ORIGINS:-}
+      AFORO_CACHE_TTL_MS: ${AFORO_CACHE_TTL_MS:-2000}
+      PG_POOL_MAX: ${PG_POOL_MAX:-10}
+      PG_CONNECTION_TIMEOUT_MS: ${PG_CONNECTION_TIMEOUT_MS:-2000}
+      PG_STATEMENT_TIMEOUT_MS: ${PG_STATEMENT_TIMEOUT_MS:-5000}
+      PG_LOCK_TIMEOUT_MS: ${PG_LOCK_TIMEOUT_MS:-1000}
       DATABASE_URL: "postgresql://gimnasio_runtime:${DB_RUNTIME_PASSWORD:?Define DB_RUNTIME_PASSWORD en Dokploy}@postgres:5432/${POSTGRES_DB:?Define POSTGRES_DB en Dokploy}"
       # La conexión no sale de la red interna del Compose.
       DATABASE_SSL: "false"

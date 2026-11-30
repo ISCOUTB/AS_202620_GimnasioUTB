@@ -112,12 +112,27 @@ function crearOpcionesPoolPostgres(connectionString, options = {}, env = process
 
   const ca = sslSetting === 'false' ? undefined : cargarCertificadoCaPostgres(env);
   return {
+    // Presupuesto por proceso: sumar todos los pools al dimensionar réplicas.
+    max: leerEnteroPool(env, 'PG_POOL_MAX', 10, 1, 100),
+    connectionTimeoutMillis: leerEnteroPool(env, 'PG_CONNECTION_TIMEOUT_MS', 2000, 1, 60000),
+    idleTimeoutMillis: 30000,
+    statement_timeout: leerEnteroPool(env, 'PG_STATEMENT_TIMEOUT_MS', 5000, 1, 60000),
+    lock_timeout: leerEnteroPool(env, 'PG_LOCK_TIMEOUT_MS', 1000, 1, 60000),
+    idle_in_transaction_session_timeout: 10000,
     ...options,
     connectionString: connectionUrl.toString(),
     ssl: sslSetting === 'false'
       ? false
       : { rejectUnauthorized: true, ...(ca ? { ca } : {}) },
   };
+}
+
+function leerEnteroPool(env, nombre, defecto, minimo, maximo) {
+  const valor = env[nombre] === undefined ? defecto : Number(env[nombre]);
+  if (!Number.isInteger(valor) || valor < minimo || valor > maximo) {
+    throw crearErrorConfiguracion('POSTGRES_POOL_CONFIG_INVALID', `${nombre} debe ser un entero entre ${minimo} y ${maximo}`);
+  }
+  return valor;
 }
 
 function crearPoolPostgres(connectionString, options = {}) {

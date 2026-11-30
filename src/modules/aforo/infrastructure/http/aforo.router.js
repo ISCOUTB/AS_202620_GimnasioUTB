@@ -93,6 +93,7 @@ function crearAforoRouter({
   const router = express.Router();
 
   router.get('/', async (req, res) => {
+    res.set('Cache-Control', 'no-store');
     try {
       const estado = await consultarAforo();
       return res.status(200).json({ status: 'success', data: estado });

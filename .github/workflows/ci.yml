@@ -10,6 +10,18 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: gym_test
+          POSTGRES_PASSWORD: solo-ci-sintetica
+          POSTGRES_DB: gimnasio_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U gym_test -d gimnasio_test"
+          --health-interval 5s --health-timeout 3s --health-retries 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -22,6 +34,23 @@ jobs:
         run: npm run test:contrato
       - name: Pruebas del prototipo de mensajería asíncrona
         run: npm run test:mensajeria
+      - name: Integración con PostgreSQL real (sin omitir)
+        run: npm run test:postgres
+        env:
+          DATABASE_URL: postgresql://gym_test:solo-ci-sintetica@localhost:5432/gimnasio_test
+          DATABASE_SSL: 'false'
+      - name: Escalabilidad HTTP y comparación de consultas SQL
+        run: npm run test:escala
+        env:
+          DATABASE_URL: postgresql://gym_test:solo-ci-sintetica@localhost:5432/gimnasio_test
+          DATABASE_SSL: 'false'
+          ESCALA_REPORT_PATH: artifacts/escalabilidad.json
+      - name: Evidencia reproducible de escalabilidad
+        uses: actions/upload-artifact@v4
+        with:
+          name: escalabilidad-${{ github.sha }}
+          path: artifacts/escalabilidad.json
+          if-no-files-found: error
       - name: Auditoría de erosión arquitectónica (fitness functions)
         run: npm run arch:check
       - name: Auditoría de dependencias (vulnerabilidades altas o críticas)
