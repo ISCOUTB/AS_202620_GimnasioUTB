@@ -1,5 +1,10 @@
 # Entrega final de aplicación de retroalimentación
 
+[Descargar el documento de entrega en PDF](entrega-final-retroalimentacion.pdf).
+Este archivo Markdown conserva la versión editable; el PDF incluye los ocho
+apartados y enlaces a la evidencia. Las lecciones personales siguen propuestas
+para validación de cada integrante, como se indica en la retrospectiva.
+
 **Proyecto:** Gimnasio UTB. **Fecha:** 30 de noviembre de 2026.
 **Integrantes:** Sebastián Felipe Caicedo Acosta, Pedro Luis Pallares De La Hoz y
 Rodrigo Andrés Facio Lince Beltrán.

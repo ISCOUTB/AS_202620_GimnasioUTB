@@ -238,6 +238,8 @@ tests/                             # dominio, integración, contrato, seguridad 
 
 ## Entrega final de retroalimentación
 
+[Documento de entrega en PDF](docs/entrega-final/entrega-final-retroalimentacion.pdf).
+
 La [entrega documental y de código](docs/entrega-final/README.md) reúne los ocho elementos: matriz, clasificación, justificaciones, commits, ADR, diagramas/arc42, pipeline y retrospectiva. Incluye escalabilidad implementada y la clasificación de arquitectura indicada por el equipo; no requiere segunda sustentación.
 
 La API cachea solo el estado público durante hasta 2 s y agrupa consultas simultáneas. Invalida tras escrituras y mantiene validaciones transaccionales y readiness sin caché. Los límites del pool y las condiciones de escala están en [ADR 0013](docs/adr/0013-escalabilidad-lecturas-aforo.md).
