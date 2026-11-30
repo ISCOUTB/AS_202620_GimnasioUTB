@@ -5,15 +5,15 @@ C4Container
     System_Ext(cliente, "App Flutter / cliente HTTP", "Consulta el aforo; usa sesión sintética estudiantil o token compartido de operador.")
 
     Container_Boundary(sistema, "Gimnasio UTB") {
-        Container(api, "Backend / API", "Node.js / Express", "Expone el estado del gimnasio (aforo, capacidad, apertura), login de estudiantes (scrypt y sesiones propias), QR, registro por cédula y endpoints operativos.")
+        Container(api, "Backend / API", "Node.js / Express", "Aforo con caché local TTL hasta 2 s y single-flight, login, QR, cédula, alertas y salud. Un pool acotado compartido por módulos; escrituras transaccionales.")
         Container(init, "Preparación de base", "Node.js, misma imagen (db-bootstrap y db-init)", "En cada deploy crea los roles, aplica esquema, permisos y cuentas de prueba, y verifica la seguridad. Termina antes de que arranque la API.")
-        ContainerDb(db, "Base de datos", "PostgreSQL 16 en el Compose de Dokploy (ADR-0011)", "Persiste aforo, cuentas sintéticas con hash de contraseña, sesiones, QR y estado individual.")
+        ContainerDb(db, "Base de datos", "PostgreSQL 16 en el Compose de Dokploy (ADR-0011)", "Persiste aforo, cuentas sintéticas, sesiones, QR, estado individual, preferencias, episodios y notificaciones in-app.")
     }
 
     Rel(cliente, api, "Consulta aforo (público) y endpoints operativos", "HTTPS / JSON")
     Rel(cliente, api, "Registra entradas/salidas, abre/cierra y cambia la capacidad", "HTTPS / JSON + Authorization: Bearer (ADR-0007)")
     Rel(cliente, api, "Inicia sesión y muestra/escanea QR temporal", "HTTPS / JSON + Bearer según endpoint")
-    Rel(api, db, "Lee y actualiza aforo e identidad transaccional", "SQL / pg, red interna del Compose, rol gimnasio_runtime")
+    Rel(api, db, "Lee aforo en miss y readiness sin caché; escribe aforo e identidad transaccional", "SQL / pg, pool máximo 10 por defecto, rol gimnasio_runtime")
     Rel(init, db, "Crea roles; esquema, permisos y cuentas; verificación", "SQL / pg, superusuario solo en db-bootstrap, luego gimnasio_migrator")
 ```
 
@@ -58,7 +58,7 @@ C4Container
 | PostgreSQL (`aforo_estado`) | Base relacional, fuente de verdad del invariante | **Sí** (servicio `postgres` del Compose, ADR-0011) | IMPLEMENTADO |
 | Log `acceso_evento` + `consumidor_checkpoint` | Log append-only dentro de PostgreSQL | No: son tablas del mismo contenedor. Se nombran en su descripción para que sean visibles. | DISEÑO (ADR-0006) |
 | `aforo_por_hora` | Datos derivados para reportes | No: tabla del mismo contenedor | FUTURO |
-| Caché del aforo | Memoria del proceso `api` | No: componente interno de la API | DISEÑO |
+| Caché del aforo | Memoria del proceso `api` | No: componente interno de la API | IMPLEMENTADA con invalidación y TTL; el diseño futuro con versión no está implementado (ADR-0013) |
 | Broker de mensajes | — | **No existe.** El log en PostgreSQL cumple su papel (ADR-0005, ADR-0006). | No aplica |
 
 El worker sí es un contenedor propio en este diseño: es otro proceso con su propio ciclo de vida, aunque use la misma imagen. La relación `api → app` por WebSocket sale de la API porque es quien mantiene las conexiones.

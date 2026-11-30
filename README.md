@@ -24,7 +24,7 @@ El QR no contiene datos personales legibles, expira en 60 segundos y solo puede 
 
 ## Stack actual
 
-- **Backend:** Node.js y Express, organizado con Arquitectura Hexagonal / Ports and Adapters. La decisión se describe en [ADR 0001](docs/adr/0001-arquitectura-hexagonal.md).
+- **Backend:** Node.js y Express, organizado con Arquitectura Hexagonal / Ports and Adapters. La justificación vigente está en [ADR 0014](docs/adr/0014-ratificar-arquitectura-hexagonal.md), que supersedes ADR 0001.
 - **Persistencia del servidor real:** PostgreSQL 16 mediante `AforoPostgresAdapter`. En el deployment corre dentro del mismo Docker Compose.
 - **Autenticación estudiantil:** `AutenticacionLocalAdapter`, detrás del puerto `AutenticacionEstudiantePort`. Verifica la contraseña con scrypt y crea sesiones de 8 horas; en la base se guarda solo el hash del token. El QR temporal sigue siendo responsabilidad de la API.
 - **Adapter en memoria:** disponible como implementación por defecto de `createApp()`, usada por pruebas que no requieren PostgreSQL.
@@ -57,6 +57,9 @@ Cada paso exige su propia variable de autorización (`DB_BOOTSTRAP_ENABLED`, `DB
 | `OPERADOR_TOKEN` | Para registrar accesos | Secreto de mínimo 32 caracteres; sin él los registros responden `503` (ADR-0007). |
 | `CORS_ORIGINS` | No | Orígenes web permitidos, separados por coma. |
 | `ALERTAS_AFORO_INTERVAL_MS` | No | Frecuencia de respaldo para revaluar alertas (mínimo 1000 ms, predeterminado 30000); las transiciones de aforo también se evalúan dentro de su transacción. |
+| `AFORO_CACHE_TTL_MS` | No | TTL de lectura pública de 0 a 2000 ms; predeterminado 2000, 0 deshabilita. Readiness y validación de escrituras consultan la base. |
+| `PG_POOL_MAX` | No | Conexiones por pool/proceso, 1 a 100; predeterminado 10. Sumar réplicas y conexiones administrativas al dimensionar. |
+| `PG_CONNECTION_TIMEOUT_MS` / `PG_STATEMENT_TIMEOUT_MS` / `PG_LOCK_TIMEOUT_MS` | No | Adquisición de conexión, sentencia y espera por bloqueo: 2000/5000/1000 ms por defecto; rango 1 a 60000 cada una. |
 | `DB_ADMIN_URL` | Solo `db:bootstrap` | Superusuario del PostgreSQL local; nunca llega a la API. |
 | `DB_MIGRATIONS_URL` | Solo comandos de esquema y seed | Rol `gimnasio_migrator`, dueño de las tablas. |
 | `DB_MIGRATIONS_HOST`, `DB_MIGRATIONS_TARGET` | Con `DB_MIGRATIONS_URL` | Confirmación explícita del host y la base. |
@@ -207,7 +210,7 @@ npm test
 
 `npm test` ejecuta pruebas base, de contrato y PostgreSQL. Las pruebas base y de contrato usan `createApp()` con el adapter en memoria; las pruebas PostgreSQL requieren `DATABASE_URL` apuntando a una base cuyo nombre incluya `test`, y se omiten si no está configurada. Las pruebas de alertas cubren umbrales individuales y estrictos, zona/días/horas, episodios, cambios de capacidad y concurrencia.
 
-El workflow de GitHub Actions usa Node.js 24 y ejecuta `npm ci --ignore-scripts`, `npm run test:base` (incluye las pruebas de seguridad de S13), `npm run test:contrato`, `npm run test:mensajeria`, `npm run arch:check`, `npm audit --audit-level=high` y `npm audit signatures`, con permisos de solo lectura sobre el repositorio. Dependabot (`.github/dependabot.yml`) propone actualizaciones semanales de npm, pub, Docker y GitHub Actions. No aprovisiona PostgreSQL ni ejecuta `test:postgres`; la automatización de pruebas PostgreSQL en CI no está implementada. SonarCloud analiza el repositorio mediante la integración de la organización en GitHub y el Quality Gate se consulta en su panel.
+El workflow de GitHub Actions usa Node.js 24 y ejecuta `npm ci --ignore-scripts`, `npm run test:base` (incluye las pruebas de seguridad de S13), `npm run test:contrato`, `npm run test:mensajeria`, `npm run arch:check`, `npm audit --audit-level=high` y `npm audit signatures`, con permisos de solo lectura sobre el repositorio. Dependabot (`.github/dependabot.yml`) propone actualizaciones semanales de npm, pub, Docker y GitHub Actions. Aprovisiona PostgreSQL 16 y ejecuta `test:postgres` y `test:escala`: compara 2.000 lecturas HTTP sin/con caché con concurrencia 500, verifica escrituras y publica un informe JSON como artifact. SonarCloud analiza el repositorio mediante la integración de la organización en GitHub y el Quality Gate se consulta en su panel.
 
 ## Estructura relevante
 
@@ -233,6 +236,12 @@ docs/Flutter/                      # app móvil (estudiante y encargado)
 tests/                             # dominio, integración, contrato, seguridad y PostgreSQL
 ```
 
+## Entrega final de retroalimentación
+
+La [entrega documental y de código](docs/entrega-final/README.md) reúne los ocho elementos: matriz, clasificación, justificaciones, commits, ADR, diagramas/arc42, pipeline y retrospectiva. Incluye escalabilidad implementada y la clasificación de arquitectura indicada por el equipo; no requiere segunda sustentación.
+
+La API cachea solo el estado público durante hasta 2 s y agrupa consultas simultáneas. Invalida tras escrituras y mantiene validaciones transaccionales y readiness sin caché. Los límites del pool y las condiciones de escala están en [ADR 0013](docs/adr/0013-escalabilidad-lecturas-aforo.md).
+
 ## Documentación
 
 - [Problema y alcance](docs/problema.md).
@@ -240,7 +249,8 @@ tests/                             # dominio, integración, contrato, seguridad 
 - [Contrato OpenAPI](docs/openapi.yaml).
 - [Documentación arc42](docs/arc42/arc42_gimnasio_utb.md).
 - [Diagramas C4](docs/c4/).
-- [ADR 0001: Arquitectura Hexagonal](docs/adr/0001-arquitectura-hexagonal.md).
+- [ADR 0014: Justificación vigente de la arquitectura hexagonal](docs/adr/0014-ratificar-arquitectura-hexagonal.md); [ADR 0001 histórico](docs/adr/0001-arquitectura-hexagonal.md).
+- [ADR 0013: Escalabilidad de consultas de aforo](docs/adr/0013-escalabilidad-lecturas-aforo.md).
 - [ADR 0003: Comunicación síncrona y asíncrona](docs/adr/0003-comunicacion-sincrona-asincrona.md).
 - [ADR 0004: Concurrencia PostgreSQL](docs/adr/0004-concurrencia-postgresql.md).
 - [ADR 0005: No extraer Notificaciones a un servicio propio](docs/adr/0005-no-extraer-notificaciones.md).

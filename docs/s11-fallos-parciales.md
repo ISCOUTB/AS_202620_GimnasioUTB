@@ -1,5 +1,7 @@
 # Evidencia S11 — Fallos parciales y decisión de extracción
 
+> Actualización de entrega final, 30/11/2026: [ADR-0013](adr/0013-escalabilidad-lecturas-aforo.md) y [la evidencia vigente](entrega-final/README.md) implementan caché de lecturas, pool acotado y timeouts, y PostgreSQL/carga HTTP en CI. Las menciones posteriores a estas medidas como pendientes describen el corte histórico. El diseño S12 con versión/write-through no se implementó: ADR-0013 lo reemplaza con invalidación local y TTL.
+
 Este documento analiza qué puede fallar **a medias** en las integraciones reales del backend de Gimnasio UTB y cómo se mitiga. Sigue la convención del resto de la documentación:
 
 - **IMPLEMENTADO**: existe en el código y tiene prueba.

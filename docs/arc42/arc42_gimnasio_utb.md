@@ -1,6 +1,6 @@
 ---
 titulo: "arc42 — Gimnasio UTB"
-date: Septiembre 2026
+date: 2026-11-30
 ---
 
 **Equipo:** Sebastián Felipe Caicedo Acosta, Pedro Luis Pallares De La Hoz, Rodrigo Andrés Facio Lince Beltrán
@@ -30,7 +30,7 @@ La identidad usada es sintética y no representa cuentas UTB reales. La tabla de
 - **Mantenibilidad:** aislar el dominio de Express y del driver PostgreSQL mediante el puerto de persistencia.
 - **Operación verificable:** separar liveness (`/health`) de readiness (`/ready`) y consultar contadores operacionales (`/metrics`).
 
-Rendimiento bajo carga, alta disponibilidad cloud, SSO institucional y experiencia móvil en dispositivos reales siguen sin evidencia de verificación.
+La entrega final verifica lecturas HTTP en ráfagas y escrituras entre dos aplicaciones Express con PostgreSQL; las condiciones, métricas y runs están en la [evidencia de entrega](../entrega-final/README.md). Alta disponibilidad cloud, SSO institucional y carga del deployment completo siguen fuera del escenario probado.
 
 ## 1.4 Stakeholders
 
@@ -102,6 +102,8 @@ El backend es un monolito organizado con Arquitectura Hexagonal / Ports and Adap
 - **Infraestructura:** Express implementa el adapter HTTP; `AforoPostgresAdapter` y `AforoMemoriaAdapter` implementan el contrato de persistencia.
 - **Composición:** `src/server.js` usa PostgreSQL al ejecutar el servidor real y permite inyectar otro repositorio en `createApp()`.
 
+La decisión vigente es [ADR-0014](../adr/0014-ratificar-arquitectura-hexagonal.md), que sustituye la justificación de ADR-0001: reglas compartidas por acceso manual/QR/cédula, cambio de infraestructura sin modificar dominio, atomicidad local y límites de dependencias verificables. La facilidad de pruebas es una consecuencia. [ADR-0013](../adr/0013-escalabilidad-lecturas-aforo.md) materializa esa modificabilidad con un decorador de caché, manteniendo dominio y casos de uso.
+
 ## 4.2 Persistencia y observabilidad
 
 PostgreSQL conserva el contador actual. El adapter ejecuta la transición en una transacción y usa `SELECT ... FOR UPDATE` para serializar modificaciones sobre la fila. Ante errores intenta `ROLLBACK`; si la operación termina correctamente confirma con `COMMIT`.
@@ -128,7 +130,9 @@ flowchart LR
     CONF --> PORT
     READ --> PORT
     EST -. función inyectada .-> ID[IdentidadPostgresAdapter<br/>consumirQr / registrarPorCedula]
-    PORT --> PG[AforoPostgresAdapter]
+    PORT --> CACHE[AforoCacheAdapter<br/>TTL hasta 2 s / single-flight]
+    CACHE -->|miss o escritura; invalida al finalizar| PG[AforoPostgresAdapter]
+    SERVER -->|readiness sin caché| PG
     SERVER --> NOTIF[Notificaciones<br/>preferencias, evaluación y bandeja]
     NOTIF --> DB
     PG -. callback en transacción .-> NOTIF
@@ -153,6 +157,7 @@ El composition root inyecta el repositorio y la función de identidad que resuel
 | Dominio | Acepta `ENTRADA`/`SALIDA`, rechaza salidas desde cero, entradas con el gimnasio cerrado y entradas sin confirmar que superan la capacidad; valida motivo y capacidad. | `src/modules/aforo/domain/aforo.js` |
 | Puerto | Contrato de lectura, transición atómica del aforo y cambio atómico del estado. | `src/modules/aforo/application/ports/aforo-repository.port.js` |
 | Adapter PostgreSQL | Ejecuta transacción, bloqueo de fila, actualización y rollback. | `src/modules/aforo/infrastructure/persistence/aforo-postgres.adapter.js` |
+| Decorador de caché | Reutiliza lecturas públicas durante un TTL máximo de 2 s, agrupa misses e invalida tras escrituras; las escrituras delegan al repositorio real. | `src/modules/aforo/infrastructure/persistence/aforo-cache.adapter.js` |
 | Adapter en memoria | Implementación en RAM del mismo puerto. | `src/modules/aforo/infrastructure/persistence/aforo-memoria.adapter.js` |
 | Identidad | Login propio, sesiones, QR, búsqueda y registro por cédula y estado individual dentro/fuera. | `src/modules/identidad/` |
 | Notificaciones | Sincroniza preferencias, evalúa episodios bajo umbral con zona `America/Bogota` y expone la bandeja del estudiante. FCM no está configurado. | `src/modules/notificaciones/` |
@@ -275,8 +280,8 @@ El equipo reportó PostgreSQL `Healthy`, finalización de `db-init`, arranque de
 | Punto del espectro | Operaciones | Mecanismo | Estado |
 |---|---|---|---|
 | Fuerte (serializable sobre la fila) | Registrar entrada/salida; abrir/cerrar y capacidad; clave de idempotencia; anexar evento al log; corrección manual | Transacción local con `SELECT ... FOR UPDATE` | IMPLEMENTADO para el registro, la apertura/cierre y la capacidad (ADR-0012); el resto DISEÑO / FUTURO |
-| De sesión (leer lo propio) | Respuesta al que registra | El `201` devuelve el valor del `COMMIT`; *write-through* en la caché | IMPLEMENTADO (respuesta); caché DISEÑO |
-| Eventual con atraso ≤ 2 s, sin retroceso | `GET /api/v1/aforo` desde la app | Caché en proceso con TTL y versión (8.6) | DISEÑO |
+| Respuesta de escritura confirmada | Respuesta al que registra | El `201` devuelve el valor del `COMMIT`; invalida la caché local | IMPLEMENTADO (ADR-0013) |
+| Eventual con reutilización de caché ≤ 2 s desde el inicio del SELECT | `GET /api/v1/aforo` desde la app | Caché local con TTL, single-flight y generación para invalidación; sin versión global | IMPLEMENTADO; no garantiza lecturas monótonas entre réplicas ni frescura extremo a extremo de 2 s |
 | Eventual, al menos una vez, en orden | Notificaciones, WebSocket | Lectores del log con checkpoint (8.7) | FUTURO / DISEÑO |
 | Eventual, T + 1 día | Reportes para Bienestar | Lote nocturno idempotente sobre el log | FUTURO / DISEÑO |
 | Ninguna | `/metrics` | Contador en memoria por proceso | IMPLEMENTADO (riesgo aceptado) |
@@ -301,19 +306,18 @@ Cuando PostgreSQL no responde, las escrituras fallan con `503`: se prefiere no r
 
 ## 8.6 Caché
 
-**DISEÑO, no implementado.** Hoy cada `GET /api/v1/aforo` consulta PostgreSQL. Detalle completo en la [evidencia S12 §4](../s12-datos-eventos.md).
+**IMPLEMENTADO** en [ADR-0013](../adr/0013-escalabilidad-lecturas-aforo.md). Sustituye el diseño histórico de la [evidencia S12 §4](../s12-datos-eventos.md), que exigía versión y write-through.
 
 - **Qué se cachea:** solo el estado público del gimnasio (aforo, capacidad y apertura). **No** se cachean la lectura dentro de una escritura, `/ready`, las respuestas del `POST`, ni identidad/QR/roles.
-- **Dónde:** en el proceso de la API, como decorador de `AforoRepositoryPort` (`AforoRepositoryCacheado`). Se descartaron la caché HTTP (el servidor no puede invalidarla y los atrasos se suman) y Redis (con una sola instancia no mejora la garantía y agrega un modo de fallo).
+- **Dónde:** en el proceso de la API, como decorador de `AforoRepositoryPort` (`AforoCacheAdapter`). No se añade Redis y la ruta pública envía `Cache-Control: no-store`.
 - **Política de invalidación:**
-  - Escritura confirmada en la instancia → **reemplaza** la entrada con el valor y la `version` del `COMMIT` (*write-through*).
-  - Lectura o escritura que vuelve con `version` menor a la guardada → **se descarta** (nunca retroceder).
-  - Error de repositorio en una escritura (resultado incierto, F5) → **se borra** la entrada.
-  - Rechazo del dominio → no se toca.
-  - Escrituras fuera de la instancia → las acota el **TTL de 2 s**.
+  - Toda escritura/configuración al finalizar → **borra** la entrada, también ante rechazo o resultado incierto.
+  - Una generación local impide que una consulta iniciada antes de invalidar vuelva a llenar la caché. No hay versión global ni garantía de lecturas monótonas entre réplicas.
+  - Escrituras fuera de la instancia → el siguiente miss las observa al expirar el **TTL máximo de 2 s**, contado desde antes del SELECT.
   - Al vencer el TTL, una sola lectura va a la base (*single-flight*).
   - Con PostgreSQL caído no se sirven valores vencidos.
-- **Requisitos:** el puerto devuelve `{ aforoActual, version }`; `/ready` usa el repositorio real; `/metrics` agrega `cache_hits` y `cache_misses`.
+- **Configuración:** `AFORO_CACHE_TTL_MS` de 0 a 2000; 0 deshabilita. El puerto conserva el estado completo sin columna `version`; `/ready` usa el repositorio real. `/metrics` conserva sus contadores de accesos; las consultas SQL y latencias del ensayo se guardan como artifact de CI.
+- **Límite:** el TTL no limita la duración de transporte ni el sondeo Flutter de 15 s. El escenario prueba la expiración y convergencia; no demuestra frescura extremo a extremo en producción.
 
 ## 8.7 Eventos y datos derivados
 
@@ -344,7 +348,8 @@ Modelo de amenazas completo, análisis de dependencias y privacidad en la [evide
 | Token solo en memoria en la app; nunca en logs | Flutter, logger | T3, T7 | IMPLEMENTADO |
 | PostgreSQL sin puerto publicado | `compose.lab.yaml` | T12 | IMPLEMENTADO |
 | `npm ci --ignore-scripts`, `npm audit`, `npm audit signatures`, permisos `contents: read`, Dependabot | CI, `.github/dependabot.yml` | T8, T10 | IMPLEMENTADO |
-| Timeouts del pool; límite de tasa y HSTS en el proxy | Adapter PostgreSQL, Dokploy | T5, T13 | PENDIENTE |
+| Tamaño de pool y timeouts de conexión, sentencia y bloqueo | `shared/postgres-pool.js`, Compose | T5 | IMPLEMENTADO (ADR-0013); no limita tamaño de cola ni duración HTTP total |
+| Límite de tasa y HSTS en el proxy | Dokploy | T5, T13 | PENDIENTE |
 | Imágenes y acciones fijadas por digest/SHA | `Dockerfile`, Compose, CI | T9, T10 | PENDIENTE |
 
 **Configuración requerida en cada entorno:** `OPERADOR_TOKEN` (≥ 32 caracteres, generado con `crypto.randomBytes`) y `CORS_ORIGINS` (solo si se usa Flutter web). Ambas se definen en el panel de Dokploy; nunca en el repositorio.
@@ -353,7 +358,8 @@ Modelo de amenazas completo, análisis de dependencias y privacidad en la [evide
 
 | Decisión | Estado y evidencia | ADR / formalización |
 |---|---|---|
-| Arquitectura Hexagonal / Ports and Adapters en un backend monolítico. | **IMPLEMENTADO:** dominio puro, caso de uso, puerto y adapters. | [ADR-0001](../adr/0001-arquitectura-hexagonal.md). |
+| Arquitectura Hexagonal / Ports and Adapters en un backend monolítico. | **IMPLEMENTADO:** reglas compartidas, infraestructura sustituible, transacción local y control automático de dependencias. | [ADR-0014](../adr/0014-ratificar-arquitectura-hexagonal.md) supersedes la justificación de [ADR-0001](../adr/0001-arquitectura-hexagonal.md). |
+| Escalar lecturas sin relajar la atomicidad de las escrituras. | **IMPLEMENTADO:** caché local de hasta 2 s, single-flight, invalidación, pool acotado y prueba HTTP en CI con PostgreSQL. | [ADR-0013](../adr/0013-escalabilidad-lecturas-aforo.md). |
 | Comandos y consultas HTTP síncronos; persistencia completada antes de responder. | **IMPLEMENTADO** para las rutas actuales de aforo. | [ADR-0003](../adr/0003-comunicacion-sincrona-asincrona.md) respalda el enfoque síncrono. Su decisión FCM permanece futura. |
 | PostgreSQL como persistencia del contador con transacción y bloqueo de fila. | **IMPLEMENTADO:** `AforoPostgresAdapter`, `schema.sql` y pruebas de persistencia, rollback y concurrencia. | [ADR-0004](../adr/0004-concurrencia-postgresql.md) documenta el bloqueo pesimista con `SELECT ... FOR UPDATE`, la transacción y la evidencia del escenario probado. |
 | Deployment en Dokploy con PostgreSQL en el Compose, roles separados creados automáticamente y login propio. | **IMPLEMENTADO:** `deploy/compose.lab.yaml` (`postgres`, `db-bootstrap`, `db-init`, `api`), `AutenticacionLocalAdapter`, `db:check-security` en cada deploy. | [ADR-0011](../adr/0011-volver-a-postgresql-propio-y-login-local.md), que reemplaza a [ADR-0009](../adr/0009-supabase-auth.md) y [ADR-0010](../adr/0010-postgresql-gestionado-en-supabase.md). |
@@ -392,15 +398,16 @@ La evidencia fechada de [S9](../s9-cadena-verificada.md) reporta una ejecución 
 - `/health` responde liveness estático y `/ready` prueba la lectura del repositorio; hay pruebas de sus respuestas. Esto no mide disponibilidad cloud.
 - `/metrics` tiene prueba de conteo de entradas y salidas completadas. No es una prueba de consistencia ni un benchmark.
 - **S8 — Deployment y señales operativas:** Compose define el healthcheck de PostgreSQL, la inicialización con `db-init` y el healthcheck de `api` sobre `/ready`. El equipo reportó un deployment exitoso y verificó públicamente `/health`, `/ready`, `/metrics` y las operaciones de consulta/registro. Esto verifica el despliegue y esas respuestas en una ejecución; no mide disponibilidad, rendimiento, p95, throughput ni retención tras redeploy.
-- **Q3 — Frescura de la consulta (S12, OBJETIVO no medido):** el aforo que entrega `GET /api/v1/aforo` no debe tener más de 2 s de atraso respecto al último `COMMIT`. No hay una medición de frescura que permita comprobar el límite; la ausencia actual de caché no constituye evidencia medida de cumplimiento. El riesgo y el límite de consistencia deben reevaluarse si se implementa la caché descrita en la sección 8.6.
-- Umbrales de 200 ms, P95 de WebSocket, carga de 50 clientes, cambio automático de apertura/cierre y latencia de entrega de alertas no cuentan con medición actual.
+- **Q3 — Frescura de la consulta (objetivo extremo a extremo no certificado):** ADR-0013 limita la reutilización de caché a 2 s desde el inicio del SELECT y prueba su expiración. La duración de la consulta, el transporte y el sondeo Flutter de 15 s se añaden a la espera del usuario; esto no acredita frescura extremo a extremo de 2 s respecto al COMMIT.
+- **Escalabilidad de entrega final:** CI prueba 500 solicitudes HTTP simultáneas en cuatro rondas por variante, contra dos aplicaciones Express en un proceso con PostgreSQL 16. El run de implementación obtuvo 2.000→2 SELECT, p95 222,27→85,84 ms y cero errores; 100 entradas con concurrencia 20 dejaron aforo 100. [Informe y run](../entrega-final/README.md#7-ausencia-de-regresiones). No incluye login masivo, alertas masivas, Flutter, proxy ni carga sostenida del deployment.
+- Umbral de 200 ms en producción, P95 de WebSocket, cambio automático de apertura/cierre y latencia de entrega de alertas no cuentan con medición actual.
 
 ## 10.4 Contraste de resultados con los umbrales
 
 | Escenario | Umbral / criterio esperado | Resultado medido y unidad | Contexto de ejecución | Comparación y estado | Significado arquitectónico |
 |---|---|---|---|---|---|
 | **S1 — Concurrencia sobre el contador de aforo** (sección 10.2) | Tras 20 operaciones concurrentes de entrada, el contador debe terminar en 20. Unidad: operaciones de entrada / unidades del contador de aforo. | El reporte fechado registra 20 operaciones concurrentes y un aforo final de 20; reporta 8/8 pruebas PostgreSQL. | [Prueba de integración PostgreSQL](../../tests/postgres/aforo-postgres.integration.test.js). [S9](../s9-cadena-verificada.md) informa ejecución del 3 de octubre de 2026 con Node v22.22.2 y PostgreSQL 16 local, usando `DATABASE_URL=... npm run test:postgres`; el reporte incluye la comprobación 20→20. No se encontró la salida original. [La evidencia de pruebas de la entrega](../../entrega-taller-mensajeria/01-documentacion/evidencia-pruebas.md) registra otra ejecución raíz en la que PostgreSQL se omitió por falta de `DATABASE_URL`. | **Cumple según el reporte fechado (20/20), pero no se pudo reproducir durante esta actualización.** | Respalda que el adapter PostgreSQL serializó correctamente las 20 transiciones en el escenario probado, sin demostrar rendimiento, carga HTTP ni comportamiento ante concurrencia superior. |
-| **Q3 — Frescura de la consulta** (sección 10.3) | Atraso máximo de 2 s respecto al último `COMMIT`. Unidad: segundos. | No se encontró un valor medido de atraso, ni un registro que permita calcularlo. | El escenario está descrito como objetivo no medido; no hay benchmark ni prueba de frescura reportados. | **Sin evidencia suficiente para determinar cumplimiento.** | La arquitectura no ofrece una garantía comprobada de frescura de 2 s. Si se implementa caché, se debe medir su atraso respecto al `COMMIT` y contrastarlo con el límite. |
+| **Q3 — Frescura de la consulta** (sección 10.3) | Atraso máximo de 2 s respecto al último `COMMIT`. Unidad: segundos. | No se encontró un valor medido de atraso, ni un registro que permita calcularlo. | El escenario está descrito como objetivo no medido; no hay benchmark ni prueba de frescura reportados. | **Sin evidencia suficiente para determinar cumplimiento.** | ADR-0013 limita la reutilización a 2 s desde el inicio del SELECT y prueba expiración entre APIs. No acredita frescura extremo a extremo de 2 s respecto al COMMIT. |
 
 La duración aproximada de 111 ms reportada para las pruebas de la entrega del taller corresponde a la suite completa, no al atraso de Q3 ni a un umbral de respuesta; no se usa como sustituto de esa medición. Para cerrar la trazabilidad de S1 se requiere conservar la salida original del 3 de octubre o ejecutar de nuevo la prueba con una `DATABASE_URL` de pruebas y registrar salida y fecha. Para Q3 se requiere ejecutar y registrar una medición del atraso en segundos.
 
@@ -414,8 +421,8 @@ El análisis completo, con el diseño de cada mitigación, está en la [evidenci
 |---|---|---|---|---|
 | F1 | Respuesta perdida después del `COMMIT`; el cliente reintenta `POST /acceso`. | **Alto.** El endpoint no es idempotente: el contador se incrementa dos veces. | `Idempotency-Key` guardada en la misma transacción que el `UPDATE`. | DISEÑO |
 | F2 | Reintentos inmediatos y repetidos del cliente. | Medio. Amplifica la carga y, sin F1, duplica conteos. | Retroceso exponencial con jitter, máximo 3, misma clave; `Retry-After` en `503`. | DISEÑO |
-| F3 | PostgreSQL no responde o el pool se agota. | Alto. El `Pool` no tiene `connectionTimeoutMillis` (sin límite por defecto): peticiones colgadas. | Timeouts de conexión, sentencia y consulta; `503` rápido. Compose consulta `/ready` como healthcheck; la retirada automática del balanceo por Dokploy/proxy no está verificada. | PARCIAL: `503` y `/ready` implementados; timeouts en diseño |
-| F4 | Contención sobre la única fila de `aforo_estado`. | Medio en hora pico (latencia, no inconsistencia). | `lock_timeout` y `statement_timeout`; transacción corta. | DISEÑO |
+| F3 | PostgreSQL no responde o el pool se agota. | Alto; las ráfagas compiten por conexiones. | Pool máximo 10 por defecto, adquisición 2 s, sentencia 5 s y transacción inactiva 10 s. `/ready` consulta directamente PostgreSQL. | IMPLEMENTADO y probado con timeouts reales (ADR-0013). No acota la cola ni la duración HTTP total; el proxy no está verificado. |
+| F4 | Contención sobre la única fila de `aforo_estado`. | Medio en hora pico (latencia, no inconsistencia). | `lock_timeout` de 1 s y `statement_timeout` de 5 s; transacción atómica. | IMPLEMENTADO y probado con bloqueo real; evaluar alertas dentro de la transacción aún puede dominar la latencia. |
 | F5 | Resultado incierto del `COMMIT` (conexión cortada). | Alto. La API responde `503` aunque el cambio pudo aplicarse; el reintento duplica. | Misma clave de idempotencia que F1. | DISEÑO |
 | F6 | El proceso muere a mitad de la transacción. | Bajo. | Atomicidad de PostgreSQL y `ROLLBACK` del adapter. | IMPLEMENTADO |
 | F7 | Redeploy con peticiones en vuelo. | Medio. | Cierre ordenado ante `SIGTERM` (existe) + idempotencia. | PARCIAL |
@@ -435,10 +442,10 @@ Los siguientes puntos son límites actuales, no mitigaciones implementadas:
 - `/metrics` es local a cada instancia, se pierde al reiniciar y no agrega datos entre procesos.
 - PostgreSQL corre en un solo contenedor con un volumen local del servidor de Dokploy: no hay réplica ni respaldo automático. `POSTGRES_USER` y `POSTGRES_PASSWORD` deben coincidir con los del volumen existente. No hay IaC completa fuera del Compose versionado.
 - Las sesiones vencidas no se limpian de `sesiones_estudiantes` y no hay recuperación de contraseña: las cuentas sintéticas se administran con `DEMO_STUDENTS`.
-- CI todavía no aprovisiona PostgreSQL ni ejecuta `test:postgres`.
+- CI aprovisiona PostgreSQL 16 y ejecuta `test:postgres` y `test:escala`; el runner no reproduce Dokploy ni prueba alta disponibilidad.
 - La estrategia final de costos cloud no está definida.
 - Las pruebas automatizadas cubren cliente y backend por separado; no se ha ejecutado una prueba extremo a extremo contra el deployment. WebSocket y FCM permanecen pendientes.
-- Erosión vigilada (S9): `npm run arch:check` y el CI aplican 11 reglas de dependencias derivadas de ADR-0001; los hallazgos abiertos (lógica acumulada en `server.js`, `catch {}` vacíos, CI sin `test:postgres`) están en [la auditoría de erosión](../auditoria-erosion.md).
+- Erosión vigilada (S9): `npm run arch:check` y el CI aplican 11 reglas de dependencias derivadas de ADR-0001; los hallazgos abiertos (lógica acumulada en `server.js` y `catch {}` vacíos; la deuda de CI sin PostgreSQL quedó resuelta con ADR-0013) están en [la auditoría de erosión](../auditoria-erosion.md).
 - Dependencias (S9): `npm audit` sin vulnerabilidades tras la actualización; `express` 4.x y `js-yaml` 4.x están una versión mayor por detrás de `latest`. Ver [la auditoría de dependencias](../auditoria-dependencias.md).
 - **Historia no registrada (S12):** mientras ADR-0006 no se implemente, cada transición sobrescribe el contador y la historia se pierde de forma irreversible.
 
@@ -450,7 +457,7 @@ Los siguientes puntos son límites actuales, no mitigaciones implementadas:
 | Crecimiento sin límite de `acceso_evento`. | Política de retención y particionado por mes. | DISEÑO |
 | Datos sintéticos de demostración. | No cargar información personal; conservar la restricción de base de pruebas y evaluar retención antes de incorporar datos reales. | IMPLEMENTADO / límite |
 | El orden total del log depende del bloqueo de una sola fila (ADR-0004). | Condición de revisión anotada en ADR-0006. | DISEÑO |
-| Caché atrasada entre instancias. | TTL de 2 s como cota (Q3). | DISEÑO |
+| Caché atrasada entre instancias. | TTL de reutilización de hasta 2 s desde el inicio del SELECT; sin lecturas monótonas entre réplicas. No limita latencia de red. | IMPLEMENTADO (ADR-0013); frescura extremo a extremo de Q3 no certificada. |
 
 ## 11.4 Amenazas aceptadas y residuales (S13)
 
@@ -460,18 +467,16 @@ Tabla completa (T1–T16) y plan con responsables en la [evidencia S13](../s13-s
 |---|---|---|---|---|
 | T3 | Token de operador compartido: quien lo tenga opera sin atribución. | **Medio** | Usuarios por operador exigen el contexto Identidad, que no existe. Se compensa con token largo, no persistido y rotación. | Al implementar Identidad (ADR-0007) o si el token se filtra. |
 | T4 | Sin historial no se puede investigar una manipulación. | Medio | Depende de implementar ADR-0006. | Al implementar el log de eventos. |
-| T5 | Un `GET` masivo llega a PostgreSQL; el pool no tiene timeouts. | Medio | Pendientes los timeouts (S11 §3.7) y el límite de tasa del proxy. | Al cerrar las acciones 5 y 6 del plan S13. |
+| T5 | Ráfagas de lecturas y agotamiento del pool. | Medio | Caché, single-flight y timeouts implementados (ADR-0013); cola de espera y tasa del proxy sin límite específico. | Medir cola, login y alertas; configurar límites del proxy antes de aumentar réplicas. |
 | T15 | `/metrics` es público. | Bajo | Los contadores no son personales y el aforo ya es público. | Si `/metrics` incluye datos por usuario o de infraestructura. |
 | — | Logs del proxy de Dokploy pueden guardar IP de clientes. | Bajo | Infraestructura fuera del repositorio; retención por verificar. | Antes de tratar datos de estudiantes. |
 | — | El backend responde `503` en registro mientras no se configure `OPERADOR_TOKEN` en Dokploy. | Operativo | Consecuencia deliberada de fallar cerrado. | Al configurar la variable (acción 2 del plan S13). |
 
-## 11.5 Revisión por pares
+## 11.5 Retroalimentación de la entrega final
 
-No se encontró en el repositorio un acta, comentario o documento que identifique observaciones como resultado de una revisión por pares. Por tanto, no es posible atribuir hallazgos a compañeros ni decidir su aceptación. [La auditoría de erosión](../auditoria-erosion.md), sección 4, documenta hallazgos de una revisión manual, pero no identifica revisores ni la caracteriza como revisión por pares; no se presentan aquí como observaciones de compañeros.
+La [matriz de entrega](../entrega-final/README.md#1-matriz-de-retroalimentación) registra las dos observaciones comunicadas por el solicitante: escalabilidad aceptada (RF-01) y motivación de la arquitectura rechazada (RF-02). El reporte agrupa sustentación y revisión entre pares sin precisar qué instancia o revisor corresponde a cada observación; se conserva esa atribución sin inventar autores.
 
-| Hallazgo señalado por los compañeros | Riesgo o deuda técnica relacionada | Impacto para el proyecto | Decisión tomada | Justificación | Acción correctiva o pendiente | Estado actual |
-|---|---|---|---|---|---|---|
-| No hay observaciones con fuente verificable disponible. | No determinable sin conocer el hallazgo. | No determinable sin evidencia de la revisión. | Pendiente; no clasificable como aceptar, aceptar parcialmente o no aceptar. | No se debe atribuir una observación a compañeros sin una fuente que la respalde. | Proporcionar el acta, comentario o documento de revisión, con fecha y observaciones; entonces registrar su impacto, decisión y acción. | Pendiente de evidencia. |
+RF-01 se implementa con caché, límites de pool y pruebas PostgreSQL/HTTP en CI ([ADR-0013](../adr/0013-escalabilidad-lecturas-aforo.md)). RF-02 conserva la clasificación solicitada: se rechaza la premisa de testabilidad como único motivo y se aclara la explicación con evidencia y costos ([ADR-0014](../adr/0014-ratificar-arquitectura-hexagonal.md), que supersedes la justificación de ADR-0001). La entrega enlaza commits y runs e incluye una retrospectiva con lecciones propuestas para los tres integrantes. No se plantea una segunda sustentación.
 
 # 12. Glosario
 
@@ -491,7 +496,7 @@ No se encontró en el repositorio un acta, comentario o documento que identifiqu
 | **WebSocket y FCM** | **OBJETIVO / FUTURO:** actualización del aforo en tiempo real y push no implementados. La bandeja in-app de alertas de aforo sí está implementada. |
 | **Render y cold start** | Render fue una alternativa considerada; no es el deployment actual. No se reportan mediciones de cold start del deployment Dokploy. |
 | **Flutter** | App cliente en `docs/Flutter`; consulta el aforo, muestra QR con sesión sintética y envía el token de operador para escanear o registrar. |
-| **Consistencia eventual con atraso acotado** | La lectura puede no tener el último valor, pero su atraso no supera una cota conocida (2 s para el aforo). **DISEÑO.** |
+| **TTL de lectura pública** | Reutiliza estado de aforo hasta 2 s desde el inicio del SELECT. No equivale a frescura extremo a extremo ni lectura monótona entre réplicas. **IMPLEMENTADO** (ADR-0013). |
 | **Write-through** | Política de caché en la que la escritura actualiza la entrada con el valor confirmado, en vez de solo borrarla. **DISEÑO.** |
 | **Log de eventos (`acceso_evento`)** | Tabla append-only con una fila por transición confirmada, ordenada por `version`. **DISEÑO** (ADR-0006). |
 | **Checkpoint de consumidor** | Última `version` del log que un consumidor procesó; define desde dónde continúa. **DISEÑO.** |

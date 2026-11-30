@@ -1,0 +1,33 @@
+{
+  "fecha": "2026-11-30T09:58:29.485Z",
+  "node": "v24.22.3",
+  "instanciasHttp": 2,
+  "entorno": "Dos aplicaciones Express en un proceso de pruebas y PostgreSQL real; sin proxy ni Flutter",
+  "sinCache": {
+    "solicitudes": 2000,
+    "concurrencia": 500,
+    "duracionMs": 624.300796,
+    "solicitudesPorSegundo": 3203.583933921494,
+    "p95Ms": 222.273461,
+    "errores": 0,
+    "consultasPostgres": 2000
+  },
+  "conCache": {
+    "solicitudes": 2000,
+    "concurrencia": 500,
+    "duracionMs": 268.40187000000003,
+    "solicitudesPorSegundo": 7451.51291233552,
+    "p95Ms": 85.84142499999996,
+    "errores": 0,
+    "consultasPostgres": 2
+  },
+  "reduccionConsultas": 0.999,
+  "escrituras": {
+    "solicitudes": 100,
+    "concurrencia": 20,
+    "aforoFinal": 100,
+    "errores": 0,
+    "duracionMs": 163.41563600000018
+  },
+  "convergencia": "Cierre visible inmediatamente en API escritora y en la otra tras expirar TTL de 2000 ms"
+}

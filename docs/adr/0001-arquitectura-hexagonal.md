@@ -2,7 +2,9 @@
 
 ## Estado
 
-Aceptada. Este archivo es la versión canónica de ADR-0001.
+**SUPERSEDED** en su justificación por [ADR-0014](0014-ratificar-arquitectura-hexagonal.md),
+30 de noviembre de 2026. Se conserva como decisión histórica; el estilo hexagonal
+continúa vigente y ADR-0014 explica sus motivos actuales y costos.
 
 ## Contexto
 

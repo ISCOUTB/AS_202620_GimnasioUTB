@@ -1,5 +1,7 @@
 # Auditoría de erosión arquitectónica (S9)
 
+> Actualización de entrega final, 30/11/2026: [ADR-0013](adr/0013-escalabilidad-lecturas-aforo.md) y [la evidencia vigente](entrega-final/README.md) implementan caché de lecturas, pool acotado y timeouts, y PostgreSQL/carga HTTP en CI. Las menciones posteriores a estas medidas como pendientes describen el corte histórico. El diseño S12 con versión/write-through no se implementó: ADR-0013 lo reemplaza con invalidación local y TTL.
+
 **Fecha:** 3 de octubre de 2026. **Alcance:** `src/` en la rama `main` (commit `e6a7f58`) más las correcciones de esta semana.
 
 **Objetivo:** comprobar que el código sigue respetando lo decidido en ADR-0001 y `docs/contextos-delimitados.md`, ahora que escribir código con IA es barato y la revisión humana no crece al mismo ritmo. La erosión se vigila con reglas ejecutables (fitness functions [1]) y con una revisión manual de lo que un análisis de imports no ve.

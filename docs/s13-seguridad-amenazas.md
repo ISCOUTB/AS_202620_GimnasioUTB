@@ -1,5 +1,7 @@
 # Evidencia S13 — Modelado de amenazas y plan de mitigación
 
+> Actualización de entrega final, 30/11/2026: [ADR-0013](adr/0013-escalabilidad-lecturas-aforo.md) y [la evidencia vigente](entrega-final/README.md) implementan caché de lecturas, pool acotado y timeouts, y PostgreSQL/carga HTTP en CI. Las menciones posteriores a estas medidas como pendientes describen el corte histórico. El diseño S12 con versión/write-through no se implementó: ADR-0013 lo reemplaza con invalidación local y TTL.
+
 Este documento aplica STRIDE sobre la arquitectura **que existe hoy** (C4 nivel 2: app Flutter → API Express → PostgreSQL, desplegada con Docker Compose en Dokploy) y no sobre la arquitectura objetivo. Cada amenaza termina en una mitigación con responsable, forma de verificarla y estado.
 
 Convención de estado, igual que en S11 y S12: **IMPLEMENTADO** (existe en el código y tiene prueba), **PENDIENTE** (decidido, con responsable, no hecho), **ACEPTADO** (riesgo asumido de forma explícita, ver arc42 §11.4).

@@ -1,5 +1,7 @@
 # Evidencia S12 — Estrategia de datos y eventos
 
+> Actualización de entrega final, 30/11/2026: [ADR-0013](adr/0013-escalabilidad-lecturas-aforo.md) y [la evidencia vigente](entrega-final/README.md) implementan caché de lecturas, pool acotado y timeouts, y PostgreSQL/carga HTTP en CI. Las menciones posteriores a estas medidas como pendientes describen el corte histórico. El diseño S12 con versión/write-through no se implementó: ADR-0013 lo reemplaza con invalidación local y TTL.
+
 Este documento decide **qué garantía de consistencia necesita cada operación** de Gimnasio UTB, cómo se cachea la lectura del aforo sin romper esas garantías y cómo se modela el flujo por eventos que alimentará notificaciones, tiempo real y reportes. Sigue la convención del resto de la documentación:
 
 - **IMPLEMENTADO**: existe en el código y tiene prueba.
