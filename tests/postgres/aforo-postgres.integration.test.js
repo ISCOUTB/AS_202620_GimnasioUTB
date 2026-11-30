@@ -98,6 +98,38 @@ test('PostgreSQL: persistencia transaccional y concurrencia', { skip: !databaseU
       assert.equal(valorFinal, 20);
       assert.ok(resultados.every((aforo) => aforo >= 1));
     });
+
+    await t.test('acota espera de pool y bloqueo sin modificar el contador', async () => {
+      const pool = new Pool(crearOpcionesPoolPostgres(databaseUrl, {
+        options: `-c search_path=${schema}`,
+        max: 1, connectionTimeoutMillis: 100, lock_timeout: 50, statement_timeout: 500,
+      }));
+      const limitado = new AforoPostgresAdapter({ pool });
+      let retenido;
+      let bloqueo;
+      try {
+        retenido = await pool.connect();
+        await assert.rejects(limitado.obtenerEstado(), /timeout/i);
+        retenido.release();
+        retenido = null;
+        bloqueo = await adapter.pool.connect();
+        await bloqueo.query('BEGIN');
+        await bloqueo.query('SELECT id FROM aforo_estado WHERE id = 1 FOR UPDATE');
+        await assert.rejects(limitado.actualizarAforo((aforo) => aforo + 1),
+          (error) => error.cause?.code === '55P03');
+        await bloqueo.query('ROLLBACK');
+        assert.equal(await limitado.obtenerAforoActual(), 20, 'rollback conserva el estado');
+        await assert.rejects(pool.query('SELECT pg_sleep(1)'), (error) => error.code === '57014');
+        assert.equal(await limitado.obtenerAforoActual(), 20, 'la conexión sigue utilizable tras el timeout');
+      } finally {
+        if (retenido) retenido.release();
+        if (bloqueo) {
+          await bloqueo.query('ROLLBACK');
+          bloqueo.release();
+        }
+        await limitado.cerrar();
+      }
+    });
   } finally {
     try {
       if (adapter) await adapter.cerrar();
