@@ -78,6 +78,11 @@ revisión. Sus límites no se ocultan como parte de la aceptación de RF-01.
 Los commits se suben a `origin/main`. Los cambios locales previos de la guía de
 usuario y del ZIP de Flutter quedan fuera de estos commits.
 
+La integración documental (matriz, ADR-0014, arc42, C4 y retrospectiva) está en
+[f8d3048](https://github.com/ISCOUTB/AS_202620_GimnasioUTB/commit/f8d304861aa397ffc82f2e5d43ddd55b2f3a7dc9).
+El registro posterior agrega los enlaces y artifacts del pipeline que validó
+ese cierre; no cambia código de ejecución.
+
 ## 5 ADR actualizados
 
 | ADR | Estado final | Motivo y vínculo |
@@ -122,14 +127,20 @@ SHA [3333251](https://github.com/ISCOUTB/AS_202620_GimnasioUTB/commit/3333251b98
 contrato, mensajería, PostgreSQL real, carga HTTP, dependencias arquitectónicas,
 auditoría de vulnerabilidades y firmas de paquetes.
 
-**CI del cierre documental y prueba adicional de timeouts:** PENDIENTE_RUN_CIERRE.
+**CI del cierre documental y prueba adicional de timeouts en verde:**
+[CI run 46396717742](https://github.com/ISCOUTB/AS_202620_GimnasioUTB/actions/runs/46396717742),
+SHA [f8d3048](https://github.com/ISCOUTB/AS_202620_GimnasioUTB/commit/f8d304861aa397ffc82f2e5d43ddd55b2f3a7dc9),
+30/11/2026, concluido a las 10:06 UTC. Incluye el commit 1505976 y vuelve a
+aprobar todos los pasos. Conserva el [JSON del segundo ensayo](evidencia/ci-f8d3048/escalabilidad.json)
+y [metadatos del run](evidencia/ci-f8d3048/run.json). En esa repetición se
+mantuvieron 2.000→2 consultas y cero errores; p95 258,68→109,30 ms.
 
 | Verificación | Resultado local | Evidencia en CI de implementación |
 |---|---|---|
 | Base, incluyendo ocho pruebas nuevas de caché/configuración | 98/98 | Paso de pruebas base aprobado |
 | Contrato OpenAPI | 66/66 | Paso de contrato aprobado |
 | Mensajería educativa | 9/9 | Paso de mensajería aprobado |
-| PostgreSQL: aforo, identidad/QR, alertas | 11/11 tras añadir timeouts reales; cero omitidas | 10/10 antes de añadir ese subtest; el cierre vuelve a ejecutar la suite ampliada |
+| PostgreSQL: aforo, identidad/QR, alertas | 11/11 tras añadir timeouts reales; cero omitidas | 10/10 en implementación y 11/11 en el cierre con pool agotado, lock timeout, statement timeout y rollback |
 | Carga HTTP | 100 simultáneas, 400 lecturas por variante; 100 escrituras | 500 simultáneas, 2.000 lecturas por variante; 100 escrituras |
 | Dependencias arquitectónicas | 35 módulos, sin violaciones | Paso `arch:check` aprobado |
 | Vulnerabilidades altas/críticas y firmas npm | Verificadas en runner | Ambos pasos aprobados |
