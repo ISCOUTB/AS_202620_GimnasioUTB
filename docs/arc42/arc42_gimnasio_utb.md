@@ -474,9 +474,9 @@ Tabla completa (T1–T16) y plan con responsables en la [evidencia S13](../s13-s
 
 ## 11.5 Retroalimentación de la entrega final
 
-La [matriz de entrega](../entrega-final/README.md#1-matriz-de-retroalimentación) registra las dos observaciones comunicadas por el solicitante: escalabilidad aceptada (RF-01) y motivación de la arquitectura rechazada (RF-02). El reporte agrupa sustentación y revisión entre pares sin precisar qué instancia o revisor corresponde a cada observación; se conserva esa atribución sin inventar autores.
+La [matriz de entrega](../entrega-final/README.md#1-matriz-de-retroalimentación) registra dos observaciones hechas por un estudiante invitado por el profesor para revisar el proyecto. Los integrantes del equipo decidieron aceptar la recomendación de escalabilidad (RF-01) y rechazar la observación sobre la motivación arquitectónica (RF-02). La autoría de las observaciones y la responsabilidad de las decisiones son distintas y quedan registradas en la matriz.
 
-RF-01 se implementa con caché, límites de pool y pruebas PostgreSQL/HTTP en CI ([ADR-0013](../adr/0013-escalabilidad-lecturas-aforo.md)). RF-02 conserva la clasificación solicitada: se rechaza la premisa de testabilidad como único motivo y se aclara la explicación con evidencia y costos ([ADR-0014](../adr/0014-ratificar-arquitectura-hexagonal.md), que supersedes la justificación de ADR-0001). La entrega enlaza commits y runs e incluye una retrospectiva con lecciones propuestas para los tres integrantes. No se plantea una segunda sustentación.
+RF-01 se implementa con caché, límites de pool y pruebas PostgreSQL/HTTP en CI ([ADR-0013](../adr/0013-escalabilidad-lecturas-aforo.md)). RF-02 conserva el rechazo decidido por los integrantes: se rechaza la premisa de testabilidad como único motivo y se aclara la explicación con evidencia y costos ([ADR-0014](../adr/0014-ratificar-arquitectura-hexagonal.md), que supersedes la justificación de ADR-0001). La entrega enlaza commits y runs e incluye una retrospectiva con lecciones propuestas para los tres integrantes. No se plantea una segunda sustentación.
 
 # 12. Glosario
 

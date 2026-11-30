@@ -4,8 +4,10 @@
 **Integrantes:** Sebastián Felipe Caicedo Acosta, Pedro Luis Pallares De La Hoz y
 Rodrigo Andrés Facio Lince Beltrán.
 
-Se implementó la mejora de escalabilidad aceptada y se conservó la clasificación
-de rechazo indicada para la observación sobre arquitectura. La entrega reúne
+Ambas observaciones fueron hechas por un estudiante invitado por el profesor.
+Los integrantes del proyecto decidieron aceptar la mejora de escalabilidad y
+rechazar la observación sobre la motivación arquitectónica. Se implementó la
+mejora aceptada y se documentó la justificación del rechazo. La entrega reúne
 código, pruebas, decisiones y evidencia reproducible. Es documental y de código:
 **no hay segunda sustentación**.
 
@@ -15,17 +17,19 @@ Se registran las dos recomendaciones suministradas en el
 [reporte de origen](fuente-retroalimentacion.md). No se agregan observaciones
 inferidas de auditorías como si provinieran de revisores.
 
-| ID | Recomendación recibida | Origen verificable disponible | Clasificación | Aplicación y trazabilidad | Decisión arquitectónica |
+| ID | Recomendación recibida | Origen de la observación | Decisión de los integrantes | Aplicación y trazabilidad | Decisión arquitectónica |
 |---|---|---|---|---|---|
-| RF-01 | Soportar una población mayor de usuarios porque la aplicación se dirige a una universidad. | Reporte del solicitante recibido el 30/11/2026 sobre sustentación final y revisión entre pares; instancia individual y revisor no precisados. [Fuente](fuente-retroalimentacion.md). | **Aceptada** | Caché TTL, agrupación de lecturas, invalidación tras escritura, pool acotado, límites de espera y PostgreSQL/carga HTTP en CI. [Implementación 3333251](https://github.com/ISCOUTB/AS_202620_GimnasioUTB/commit/3333251b98ed855ca456a117d794db63b2a331c3); [pruebas de timeouts 1505976](https://github.com/ISCOUTB/AS_202620_GimnasioUTB/commit/15059763fdb06425e5230a627fb548633ebadacd); [evidencia](#7-ausencia-de-regresiones). | [ADR-0013](../adr/0013-escalabilidad-lecturas-aforo.md), implementado. |
-| RF-02 | Justificar mejor el motivo de la arquitectura, más allá de facilitar las pruebas. | Mismo reporte del solicitante recibido el 30/11/2026; no se atribuye a un docente o par concreto. [Fuente](fuente-retroalimentacion.md). | **Rechazada**, según clasificación indicada por el equipo | Se rechaza la premisa de testabilidad como único fundamento. Se conserva el estilo y se aclara documentalmente su motivación con código, costos y alternativas. No se afirma que el revisor pidiera cambiar de arquitectura. [Justificación técnica](#3-justificación-del-rechazo). | [ADR-0014](../adr/0014-ratificar-arquitectura-hexagonal.md) supersedes la justificación de [ADR-0001](../adr/0001-arquitectura-hexagonal.md). |
+| RF-01 | Soportar una población mayor de usuarios porque la aplicación se dirige a una universidad. | Estudiante invitado por el profesor para revisar el proyecto; autoría aclarada por el equipo en el reporte recibido el 30/11/2026. [Fuente](fuente-retroalimentacion.md). | **Aceptada** | Caché TTL, agrupación de lecturas, invalidación tras escritura, pool acotado, límites de espera y PostgreSQL/carga HTTP en CI. [Implementación 3333251](https://github.com/ISCOUTB/AS_202620_GimnasioUTB/commit/3333251b98ed855ca456a117d794db63b2a331c3); [pruebas de timeouts 1505976](https://github.com/ISCOUTB/AS_202620_GimnasioUTB/commit/15059763fdb06425e5230a627fb548633ebadacd); [evidencia](#7-ausencia-de-regresiones). | [ADR-0013](../adr/0013-escalabilidad-lecturas-aforo.md), implementado. |
+| RF-02 | Justificar mejor el motivo de la arquitectura, más allá de facilitar las pruebas. | El mismo estudiante invitado por el profesor; autoría aclarada por el equipo en el reporte recibido el 30/11/2026. [Fuente](fuente-retroalimentacion.md). | **Rechazada** por los integrantes del proyecto | Se rechaza la premisa de testabilidad como único fundamento. Se conserva el estilo y se aclara documentalmente su motivación con código, costos y alternativas. No se afirma que el revisor pidiera cambiar de arquitectura. [Justificación técnica](#3-justificación-del-rechazo). | [ADR-0014](../adr/0014-ratificar-arquitectura-hexagonal.md) supersedes la justificación de [ADR-0001](../adr/0001-arquitectura-hexagonal.md). |
 
 ## 2 Clasificación y alcance de las decisiones
 
 **Balance:** dos recomendaciones reportadas; una aceptada, una rechazada y
-ninguna aplazada. RF-01 tiene implementación ejecutable. RF-02 mantiene la
-clasificación solicitada, aunque se atiende el problema de comunicación
-ampliando la explicación técnica. Rechazar esa premisa no significa que la
+ninguna aplazada. Las dos decisiones fueron tomadas por los integrantes del
+proyecto, no por el estudiante invitado ni por el profesor. RF-01 tiene
+implementación ejecutable. RF-02 mantiene el rechazo decidido por el equipo,
+aunque se atiende el problema de comunicación ampliando la explicación técnica.
+Rechazar esa premisa no significa que la
 explicación anterior fuera suficiente: enfatizaba las pruebas y debía mostrar
 mejor los costos y beneficios de producción.
 
@@ -77,6 +81,9 @@ revisión. Sus límites no se ocultan como parte de la aceptación de RF-01.
 
 Los commits se suben a `origin/main`. Los cambios locales previos de la guía de
 usuario y del ZIP de Flutter quedan fuera de estos commits.
+Las correcciones documentales posteriores, incluida la aclaración del autor
+de las observaciones y de los responsables de las decisiones, están disponibles
+en el [historial publicado de main](https://github.com/ISCOUTB/AS_202620_GimnasioUTB/commits/main/).
 
 La integración documental (matriz, ADR-0014, arc42, C4 y retrospectiva) está en
 [f8d3048](https://github.com/ISCOUTB/AS_202620_GimnasioUTB/commit/f8d304861aa397ffc82f2e5d43ddd55b2f3a7dc9).
@@ -221,8 +228,9 @@ anterior podía quedar verde sin ejecutar PostgreSQL, aunque el producto depende
 de su atomicidad. Los documentos mantenían propuestas de caché con versión
 como si fueran el único diseño posible y mezclaban objetivos con capacidades
 implementadas. La población universitaria no se había traducido a un modelo
-de solicitudes medible. Las fuentes de retroalimentación no quedaron
-desagregadas por revisor e instancia.
+de solicitudes medible. El registro inicial no distinguía con claridad al autor de las observaciones
+de quienes decidieron aceptarlas o rechazarlas; el equipo aclaró que el autor
+fue un estudiante invitado por el profesor y las decisiones fueron de sus integrantes.
 
 **Qué haríamos distinto.** Definir desde el inicio usuarios activos, frecuencia
 de sondeo, mezcla de operaciones y presupuesto de latencia; ejecutar PostgreSQL
@@ -239,5 +247,5 @@ rápida no corrige la contención de alertas dentro de las escrituras.
 | Rodrigo Andrés Facio Lince Beltrán | El sondeo de 15 s de Flutter multiplica el tráfico según usuarios activos; ampliar capacidad física del gimnasio no aumenta la capacidad del backend ni reduce la espera visual del cliente. | Medir cliente, proxy y API juntos, incluyendo sesiones y alertas; repetir pruebas sostenidas con cantidades explícitas de usuarios antes de comunicar capacidad institucional. |
 
 Permanece por confirmar con los integrantes la redacción personal de sus
-lecciones y, con quien recibió la retroalimentación, la instancia y autor de
-cada observación. Estos datos no se sustituyen por testimonios inventados.
+lecciones. La autoría de ambas observaciones y la responsabilidad de las
+decisiones ya fueron aclaradas por el equipo y están registradas en la matriz.

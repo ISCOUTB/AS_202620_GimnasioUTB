@@ -2,7 +2,7 @@
 
 ## Estado
 
-Aceptada e implementada el 30 de noviembre de 2026. Responde a RF-01 de la
+Aceptada por los integrantes del equipo e implementada el 30 de noviembre de 2026. Responde a RF-01 de la
 [matriz de entrega](../entrega-final/README.md#1-matriz-de-retroalimentación).
 Complementa [ADR-0004](0004-concurrencia-postgresql.md) sin sustituir su bloqueo
 transaccional. Sustituye el diseño de caché de arc42 §8.6 y S12 §4: se usa

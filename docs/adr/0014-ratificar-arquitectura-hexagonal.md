@@ -2,20 +2,23 @@
 
 ## Estado
 
-Aceptada el 30 de noviembre de 2026. Sustituye (**supersedes**) la justificación
+Aceptada por los integrantes del equipo el 30 de noviembre de 2026.
+Sustituye (**supersedes**) la justificación
 de [ADR-0001](0001-arquitectura-hexagonal.md), conservando el estilo y sus reglas
 de dependencias. Se relaciona con RF-02 de la
 [matriz de retroalimentación](../entrega-final/README.md#1-matriz-de-retroalimentación).
 
 ## Observación y decisión
 
-Se recibió que el motivo de la arquitectura debía justificarse mejor y no
-limitarse a facilitar las pruebas. La clasificación solicitada por el equipo es
-**rechazada**. Se rechaza la premisa de que la facilidad de pruebas sea la única
+Un estudiante invitado por el profesor señaló que el motivo de la arquitectura
+debía justificarse mejor y no limitarse a facilitar las pruebas. Los integrantes
+del proyecto evaluaron la observación y decidieron **rechazarla**. La decisión
+corresponde al equipo, no al estudiante invitado ni al profesor.
+Se rechaza la premisa de que la facilidad de pruebas sea la única
 razón para adoptar el estilo; no se atribuye al revisor una petición de cambiar
 de arquitectura. Se reconoce que la explicación anterior daba demasiado peso a
 las pruebas y se aclara aquí la motivación. Esta mejora de redacción no cambia
-la clasificación solicitada para RF-02.
+el rechazo decidido por los integrantes para RF-02.
 
 Se mantiene un **monolito modular con puertos y adaptadores** por estos motivos
 verificables en el código actual:
