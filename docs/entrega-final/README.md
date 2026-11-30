@@ -101,6 +101,12 @@ configuración, calidad, riesgos, decisiones y retroalimentación.
 S11, S12 y las auditorías conservan su contenido histórico con una nota de
 vigencia enlazada a ADR-0013 y a esta entrega.
 
+La [guía de base de datos](../base-de-datos.md#conexiones-límites-de-espera-y-escalabilidad)
+incluye presupuestos de conexión, implicaciones para migraciones y dimensionamiento
+de réplicas. [ADR-0004](../adr/0004-concurrencia-postgresql.md) incorpora la evidencia
+de timeouts y el [contrato OpenAPI 4.1.1](../openapi.yaml) documenta el TTL y la
+cabecera `Cache-Control: no-store`, conservando rutas, cuerpos y códigos HTTP.
+
 ```mermaid
 flowchart LR
     U[App Flutter / cliente HTTP] --> API[API Express]

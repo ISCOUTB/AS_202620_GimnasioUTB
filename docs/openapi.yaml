@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: API Backend - Gimnasio UTB
-  version: 4.1.0
+  version: 4.1.1
   description: |
     Contrato HTTP del backend actual. El deployment actual utiliza Docker
     Compose en Dokploy, con PostgreSQL dentro del mismo Compose (ADR-0011). El cliente Flutter (`docs/Flutter/lib/core/api/aforo_api.dart`)
@@ -53,6 +53,13 @@ info:
     `America/Bogota`, se repite cada 30 segundos y también se ejecuta dentro de
     las transacciones de cambios de aforo/capacidad/preferencias. FCM no está
     configurado; la entrega disponible es la bandeja dentro de la app.
+
+    **4.1.1 (documentación de ADR-0013):** se documentan la caché interna
+    de lectura pública con TTL máximo de 2 s, single-flight e invalidación
+    local tras escrituras, y la cabecera Cache-Control: no-store.
+    Las escrituras conservan validación transaccional y /ready no usa caché.
+    El TTL no garantiza frescura extremo a extremo ni lecturas monótonas
+    entre réplicas; rutas, cuerpos JSON y códigos de estado se conservan.
 
     Versionado (semver sobre este archivo):
     - MAJOR: cambio incompatible. En un servicio publicado requiere un nuevo
@@ -120,9 +127,23 @@ paths:
     get:
       operationId: consultarAforo
       summary: Consulta el aforo, la capacidad, el estado (abierto o cerrado) y la ocupación
+      description: |
+        Lectura pública con caché interna local de hasta 2000 ms desde el
+        inicio del SELECT. Las consultas simultáneas comparten el miss.
+        AFORO_CACHE_TTL_MS=0 la deshabilita. Las escrituras invalidan la
+        caché de su instancia; otra puede conservar un valor anterior
+        hasta expirar el TTL. La latencia SQL, de red y de sondeo del cliente
+        se añade al tiempo de reutilización. No ofrece lectura monótona
+        entre réplicas. Los valores vencidos no se sirven si falla PostgreSQL.
       responses:
         '200':
           description: Estado actual del gimnasio
+          headers:
+            Cache-Control:
+              description: Evita sumar cachés del cliente o proxy al TTL interno.
+              schema:
+                type: string
+                const: no-store
           content:
             application/json:
               schema:

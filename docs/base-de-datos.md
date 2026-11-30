@@ -55,6 +55,52 @@ Todas las tablas tienen RLS. Políticas destacadas:
 
 La API lee la cédula solo para buscar y registrar por cédula (ADR-0012); nunca la devuelve en una respuesta. `aforo_estado` además tiene restricciones `CHECK`: capacidad entre 1 y 10000, motivo de hasta 200 caracteres y motivo solo con el gimnasio cerrado.
 
+## Conexiones, límites de espera y escalabilidad
+
+La configuración compartida de [postgres-pool.js](../src/shared/postgres-pool.js)
+define los presupuestos de [ADR-0013](adr/0013-escalabilidad-lecturas-aforo.md).
+La API comparte un pool entre aforo, identidad, autenticación y notificaciones;
+los scripts administrativos crean sus propios pools con el mismo constructor.
+
+| Parámetro | Valor predeterminado | Rango / efecto |
+|---|---:|---|
+| `PG_POOL_MAX` | 10 conexiones | Entero 1–100, por pool y proceso. No es un límite de usuarios HTTP. |
+| `PG_CONNECTION_TIMEOUT_MS` | 2000 ms | Entero 1–60000, espera para adquirir/establecer una conexión. |
+| `PG_STATEMENT_TIMEOUT_MS` | 5000 ms | Entero 1–60000, límite por sentencia en PostgreSQL. |
+| `PG_LOCK_TIMEOUT_MS` | 1000 ms | Entero 1–60000, espera por bloqueo en PostgreSQL. |
+| `idleTimeoutMillis` | 30000 ms | Cierre de conexión ociosa del pool; fijo en el constructor. |
+| `idle_in_transaction_session_timeout` | 10000 ms | Cierre de sesión inactiva dentro de una transacción; fijo en el constructor. |
+
+Un valor configurable fuera de rango impide crear el pool. Las opciones
+explícitas del constructor pueden sustituir los predeterminados en código;
+las opciones TLS siguen aplicándose después de esa combinación. Las plantillas
+[local](../.env.example) y [de Dokploy](../deploy/.env.example) muestran los
+valores y [Compose](../deploy/compose.lab.yaml) los inyecta al servicio `api`.
+
+Los comandos administrativos también reciben estos predeterminados. Una
+migración que necesite más de 5 s por sentencia debe ejecutarse con un presupuesto
+justificado mediante `PG_STATEMENT_TIMEOUT_MS` en su propio entorno; la configuración
+del servicio `api` no se transmite automáticamente a `db-init` en Compose.
+
+Antes de aumentar réplicas, sumar `réplicas × PG_POOL_MAX`, los pools
+administrativos y otras conexiones de PostgreSQL, dejando margen por debajo
+de `max_connections`. Aumentar el pool sin medir puede trasladar la saturación
+a la base. El tamaño de la cola y la duración total de una petición HTTP no
+quedan limitados por estos parámetros.
+
+La caché de aforo (`AFORO_CACHE_TTL_MS`, 0–2000 ms, 2000 por defecto) reduce
+lecturas públicas y agrupa misses simultáneos. Las escrituras y `/ready`
+usan PostgreSQL; las validaciones de apertura, capacidad y QR no leen la caché.
+La API invalida su entrada al terminar una escritura, también si falla. Otra
+instancia conserva su lectura hasta expirar el TTL; no hay invalidación
+distribuida ni lectura monótona entre réplicas.
+
+La [integración PostgreSQL](../tests/postgres/aforo-postgres.integration.test.js)
+comprueba agotamiento de pool, espera de bloqueo, sentencia lenta, rollback y
+reutilización posterior de la conexión. La [entrega final](entrega-final/README.md#7-ausencia-de-regresiones)
+enlaza runs y mediciones HTTP con PostgreSQL 16 en CI y PostgreSQL 17 local.
+No se requieren nuevas tablas, permisos ni migraciones para la caché.
+
 ## Contraseñas y sesiones
 
 - Contraseña: `scrypt` con salt aleatorio de 16 bytes y clave de 64 bytes, guardada como `scrypt$<salt>$<clave>` en `estudiantes.password_hash`. La verificación compara en tiempo constante y, si el correo no existe, igual calcula un hash para no revelar qué correos están registrados.

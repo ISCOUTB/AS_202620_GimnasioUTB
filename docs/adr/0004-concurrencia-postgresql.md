@@ -2,7 +2,9 @@
 
 ## Estado
 
-Aceptada.
+Aceptada. Complementada el 30/11/2026 por
+[ADR-0013](0013-escalabilidad-lecturas-aforo.md), que agrega caché pública,
+pool acotado y timeouts sin cambiar el bloqueo transaccional de las escrituras.
 
 ## Contexto
 
@@ -74,8 +76,17 @@ No se añadió otra infraestructura. PostgreSQL ya es la persistencia real y `SE
 - Pruebas: `tests/postgres/aforo-postgres.integration.test.js`.
 - El subtest de concurrencia se denomina `serializa 20 entradas concurrentes sin lost updates`. En ese escenario ejecuta 20 entradas concurrentes y verifica que el valor final sea 20.
 - El mismo archivo comprueba persistencia entre instancias, rechazo de salida cuando el aforo está en cero y rollback ante un error producido por PostgreSQL.
+- La ampliación de entrega final comprueba agotamiento de pool, `lock_timeout`
+  ante una fila retenida por otra transacción y `statement_timeout` con
+  `pg_sleep`. Verifica que el contador no cambie tras el rechazo y que la conexión
+  se pueda reutilizar. El test usa presupuestos más cortos que los del runtime
+  para provocar esos fallos de forma controlada.
+- El [ensayo HTTP](../../tests/escala-http.test.js) agrega 100 entradas en grupos
+  de 20 entre dos aplicaciones con pools separados, además de 2.000 lecturas
+  por variante con concurrencia 500. La [entrega y los runs](../entrega-final/README.md#7-ausencia-de-regresiones)
+  distinguen esta prueba breve del rendimiento del deployment completo.
 
 ## Relación con otros ADR
 
-- [ADR-0001](0001-arquitectura-hexagonal.md) define Ports and Adapters y la separación del dominio respecto de la infraestructura.
+- [ADR-0014](0014-ratificar-arquitectura-hexagonal.md) ratifica Ports and Adapters y sustituye la justificación histórica de [ADR-0001](0001-arquitectura-hexagonal.md).
 - [ADR-0003](0003-comunicacion-sincrona-asincrona.md) documenta la API REST síncrona y que la persistencia termina antes de responder.
